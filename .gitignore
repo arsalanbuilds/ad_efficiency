@@ -3,3 +3,7 @@ __pycache__/
 .venv/
 .env
 .env.*
+criteo_sample.tsv
+criteo-results/
+model_bundle.pt
+
