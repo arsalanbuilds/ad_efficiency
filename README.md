@@ -26,6 +26,13 @@ An experimental ad-auction simulator and dashboard for exploring ad selection, b
 - Train a fresh classifier in the dashboard and compare its accuracy with a majority-class baseline.
 - Explore an illustrative A/B comparison, audience visualization, what-if calculator, and user journey.
 
+## Try the dashboard
+
+1. Open the live demo and check the data-source notice at the top.
+2. Select **Start Live Training** to watch loss and held-out accuracy change. Use **Reset** to start over.
+3. Open **A/B comparison** or **Audience** to explore the separate predictor demo.
+4. Try the **What-if calculator** with different inputs. Its output is an illustrative simulation, not a forecast or measured ROI.
+
 ## Data and interpretation
 
 By default, when no Criteo sample file is present, the dashboard creates a synthetic dataset. `/health` reports the active source. The API auction environment separately generates its own synthetic users and simulated clicks; it does not use the Criteo dataset to generate its episodes.
@@ -100,6 +107,8 @@ docker build -t ad-auction-env .
 docker run -p 7860:7860 ad-auction-env
 ```
 
+The Docker image installs the CPU-only PyTorch build and the pinned Space dependencies in `requirements-space.txt`. The broader `requirements.txt` also supports the optional project scripts.
+
 ## Tests
 
 ```bash
@@ -111,3 +120,4 @@ The Python tests cover synthetic data reporting, the training reset, and the ill
 ## Technology
 
 Python, Flask, PyTorch, NumPy, pandas, scikit-learn, Pydantic, and Chart.js.
+
