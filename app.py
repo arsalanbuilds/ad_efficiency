@@ -73,8 +73,9 @@ if USE_REAL_DATA:
     df[num_cols] = df[num_cols].fillna(0)
     X_raw = df[num_cols].values.astype(np.float32)
     y_raw = df['label'].values.astype(np.float32)
-    scaler = StandardScaler()
-    X_raw  = scaler.fit_transform(X_raw)
+    split = int(len(X_raw) * 0.8)
+    scaler = StandardScaler().fit(X_raw[:split])
+    X_raw  = scaler.transform(X_raw)
     X_raw  = np.clip(X_raw, -10, 10)
     X_tensor = torch.tensor(X_raw, dtype=torch.float32)
     y_tensor = torch.tensor(y_raw, dtype=torch.float32)
@@ -85,15 +86,16 @@ if USE_REAL_DATA:
     y_test   = y_tensor[split:].unsqueeze(1)
     real_click_rate = float(y_raw.mean() * 100)
     majority_class  = float(y_train.mean()) >= 0.5
-    baseline_acc    = round(float(((y_test >= 0.5) == majority_class).float().mean()) * 100, 1)
+    baseline_acc    = round(float(((y_test[:2000] >= 0.5) == majority_class).float().mean()) * 100, 1)
     print(f"Real data loaded! Rows: {len(df):,} | Click rate: {real_click_rate:.1f}%")
 else:
     np.random.seed(42)
     n        = 10000
     X_raw    = np.random.randn(n, 13).astype(np.float32)
     y_raw    = (X_raw[:, 0] + X_raw[:, 1] > 0).astype(np.float32)
-    scaler   = StandardScaler()
-    X_raw    = scaler.fit_transform(X_raw)
+    split    = int(len(X_raw) * 0.8)
+    scaler   = StandardScaler().fit(X_raw[:split])
+    X_raw    = scaler.transform(X_raw)
     X_tensor = torch.tensor(X_raw, dtype=torch.float32)
     y_tensor = torch.tensor(y_raw, dtype=torch.float32)
     split    = int(len(X_tensor) * 0.8)
@@ -103,7 +105,7 @@ else:
     y_test   = y_tensor[split:].unsqueeze(1)
     real_click_rate = float(y_raw.mean() * 100)
     majority_class  = float(y_train.mean()) >= 0.5
-    baseline_acc    = round(float(((y_test >= 0.5) == majority_class).float().mean()) * 100, 1)
+    baseline_acc    = round(float(((y_test[:2000] >= 0.5) == majority_class).float().mean()) * 100, 1)
     print("Synthetic data ready!")
 
 model = CriteoAdBrain()
@@ -525,3 +527,4 @@ def grade():
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 7860))
     app.run(debug=False, host="0.0.0.0", port=port)
+

@@ -1,6 +1,7 @@
 import math
 import unittest
 
+import numpy as np
 import app as dashboard
 
 
@@ -8,6 +9,10 @@ class DashboardTests(unittest.TestCase):
     def setUp(self):
         self.client = dashboard.app.test_client()
         self.client.post('/dashboard_reset')
+
+    def test_synthetic_scaler_is_fitted_on_training_rows_only(self):
+        raw = np.random.RandomState(42).randn(10000, 13).astype(np.float32)
+        np.testing.assert_allclose(dashboard.scaler.mean_, raw[:8000].mean(axis=0), rtol=1e-5, atol=1e-6)
 
     def test_data_provenance_and_baseline_match_evaluation_data(self):
         health = self.client.get('/health').get_json()
@@ -47,3 +52,4 @@ class DashboardTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
