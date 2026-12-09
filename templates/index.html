@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Meta AdSense Efficiency — AI Dashboard</title>
+<title>Ad Efficiency — Auction Lab</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
@@ -123,15 +123,41 @@ input[type=range]{width:100%;accent-color:#0082fb}
 .step-box.active{background:#1a2f1a;border-color:#3fb950}
 .step-box.inactive{opacity:0.4}
 .step-label{font-size:9px;color:#8b949e;margin-top:4px}
+/* A compact, readable workspace for exploring the simulation. */
+body{background:#0d1422;color:#e9eff9;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.5}
+header{background:#111c2d;border-color:#28384d;padding:20px clamp(18px,4vw,52px);position:static}
+.logo-icon{background:#315ee7;color:#fff;border-radius:11px;font-weight:800}
+.logo-text{font-size:19px;letter-spacing:-.03em}.logo-sub{font-size:12px;color:#a9b8cb}
+.header-right{gap:8px}.badge{padding:6px 12px}.badge-blue{background:#203352;color:#bad0ff}.badge-green{background:#193b36;color:#8de0bf}
+.intro{max-width:1500px;margin:auto;padding:32px clamp(18px,4vw,52px) 20px}
+.eyebrow{color:#9bb6ff;text-transform:uppercase;letter-spacing:.13em;font-size:11px;font-weight:800}
+.intro h1{font-size:clamp(25px,3vw,36px);letter-spacing:-.04em;line-height:1.15;margin:9px 0}
+.intro p{max-width:720px;color:#b4c2d4;font-size:14px}
+.demo-note{margin:18px 0 0;padding:12px 15px;border:1px solid #3b4c66;border-radius:10px;background:#17263b;color:#d8e3f1;font-size:13px}
+.tabs{max-width:1500px;margin:auto;padding:0 clamp(18px,4vw,52px);background:transparent;border-color:#28384d;gap:6px}
+.tab{min-height:44px;padding:10px 14px;font-size:13px;color:#acbdd1;border-radius:8px 8px 0 0}
+.tab.active{background:#1a2940;border-color:#344963;color:white}.tab:hover{background:#1a2940;color:white}
+.tab-content{max-width:1500px;margin:auto;padding:24px clamp(18px,4vw,52px) 48px}
+.stat-card,.chart-card,.panel,.ab-card,.seg-count-card,.roi-inputs,.roi-results{background:#152136;border-color:#2b3c54;border-radius:12px}
+.stat-label,.stat-sub,.slider-label,.roi-label,.ab-sub,.seg-count-name{color:#b2c1d3}
+.stat-label{font-weight:600}.stat-value{font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+.chart-title,.panel-title{font-size:15px;color:#edf4ff}.controls button{min-height:44px}
+.btn-primary,.predict-btn,.roi-calc-btn{background:#315ee7;color:#fff}.btn-primary:hover{background:#244dcc}
+.btn-danger{background:#26354a;color:#f4c4b9;border-color:#43516a}.btn-green{background:#20394a;color:#a6e6d0;border-color:#3c5a68}
+button:focus-visible,input:focus-visible{outline:3px solid #a8c4ff;outline-offset:3px}
+.roi-input:focus-visible{outline:3px solid #a8c4ff;outline-offset:3px}
+@media(max-width:1000px){.stats-row{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:700px){header{gap:12px;align-items:flex-start}.header-right .badge-blue{display:none}.intro{padding-top:24px}.tabs{overflow-x:auto;flex-wrap:nowrap}.tab{white-space:nowrap}.stats-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.charts-row,.bottom-row,.ab-grid,.seg-grid,.roi-grid{grid-template-columns:1fr}.stat-card,.chart-card,.panel{padding:16px}.stat-value{font-size:22px}.seg-counts{gap:8px}.seg-count-card{padding:10px}.seg-count-num{font-size:24px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important}}
 </style>
 </head>
 <body>
 <header>
   <div class="logo">
-    <div class="logo-icon">⚡</div>
+    <div class="logo-icon" aria-hidden="true">A</div>
     <div>
-      <div class="logo-text">AdSense Efficiency Environment</div>
-      <div class="logo-sub">Powered by PyTorch · Meta Hackathon 2026</div>
+      <div class="logo-text">Ad Efficiency</div>
+      <div class="logo-sub">Auction simulation lab</div>
     </div>
   </div>
   <div class="header-right">
@@ -140,14 +166,14 @@ input[type=range]{width:100%;accent-color:#0082fb}
   </div>
 </header>
 
-<div style="margin:16px 24px 0;padding:12px 16px;border:1px solid #566b79;border-radius:8px;color:#d3dce5;font-size:13px">Demo data: <strong>{{ data_source }}</strong>. Financial values are simulated estimates, not measured campaign results. Training uses a separate model from the predictor and A/B demo.</div>
+<section class="intro"><div class="eyebrow">Interactive experiment</div><h1>Explore how ad decisions work.</h1><p>Train a classifier, compare strategies and explore simulated audiences in a small auction environment.</p><div class="demo-note">Data source: <strong>{{ data_source }}</strong>. Financial values are simulated, not measured results. Training uses a separate model from the predictor and A/B demo.</div></section>
 
 <div class="tabs">
-  <button class="tab active" onclick="switchTab('training',this)">🧠 Live Training</button>
-  <button class="tab" onclick="switchTab('ab',this)">⚔️ A/B Testing</button>
-  <button class="tab" onclick="switchTab('segments',this)">🔵 Audience Segments</button>
-  <button class="tab" onclick="switchTab('roi',this)">💰 What-if Calculator</button>
-  <button class="tab" onclick="switchTab('journey',this)">🎬 User Journey</button>
+  <button class="tab active" onclick="switchTab('training',this)">Training</button>
+  <button class="tab" onclick="switchTab('ab',this)">A/B comparison</button>
+  <button class="tab" onclick="switchTab('segments',this)">Audience</button>
+  <button class="tab" onclick="switchTab('roi',this)">What-if calculator</button>
+  <button class="tab" onclick="switchTab('journey',this)">User journey</button>
 </div>
 
 <!-- TAB 1: TRAINING -->
@@ -308,7 +334,7 @@ input[type=range]{width:100%;accent-color:#0082fb}
       </div>
     </div>
     <div class="panel">
-      <div class="panel-title">🧠 AI Learning in Real Time</div>
+      <div class="panel-title">Prediction during the simulated journey</div>
       <div style="margin-bottom:14px">
         <div style="display:flex;justify-content:space-between;font-size:12px;color:#8b949e;margin-bottom:6px">
           <span>Click probability</span><span id="j-prob" style="color:#3fb950">—</span>
@@ -338,7 +364,7 @@ input[type=range]{width:100%;accent-color:#0082fb}
   <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:16px">
     <div class="stat-card green"><div class="stat-label">Total Users</div><div class="stat-value" id="j-total">0</div><div class="stat-sub">simulated</div></div>
     <div class="stat-card teal"><div class="stat-label">Clicks</div><div class="stat-value green" id="j-clicks">0</div><div class="stat-sub">successful</div></div>
-    <div class="stat-card orange"><div class="stat-label">Click Rate</div><div class="stat-value orange" id="j-ctr">0%</div><div class="stat-sub">real behavior</div></div>
+    <div class="stat-card orange"><div class="stat-label">Click Rate</div><div class="stat-value orange" id="j-ctr">0%</div><div class="stat-sub">simulated behavior</div></div>
     <div class="stat-card gold"><div class="stat-label">Revenue</div><div class="stat-value gold" id="j-rev">$0</div><div class="stat-sub">simulated</div></div>
   </div>
   <div class="panel">
@@ -705,3 +731,4 @@ async function resetJourney(){
 </script>
 </body>
 </html>
+
