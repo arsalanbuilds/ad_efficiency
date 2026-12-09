@@ -39,7 +39,19 @@ By default, when no Criteo sample file is present, the dashboard creates a synth
 
 The dashboard training model is separate from the checkpoint used by the predictor, A/B comparison, and audience demos. Training does not update that predictor. Financial outputs and the what-if calculator are illustrative simulations, not measured advertising performance or actual ROI. The calculator uses classification accuracy as a conversion proxy; this is a simplifying assumption, not a valid estimate of real campaign conversions. No external benchmark results are claimed here.
 
-The optional `criteo_sample.tsv` should have the expected Criteo format: a label, 13 numeric fields, and 26 categorical fields separated by tabs. The dashboard reads up to 50,000 rows. Dataset acquisition and provenance, and a reproducible checkpoint/scaler training pipeline, are not included. The included checkpoint and input mapping should therefore be treated as an experimental demonstration rather than a validated production model.
+The optional `criteo_sample.tsv` should have the Criteo format: a label, 13 numeric fields, and 26 categorical fields separated by tabs. The dashboard reads up to 50,000 rows. The bundled checkpoint lacks its original fitted scaler; its illustrative input mapping is not validated against Criteo features.
+
+## Reproduce a local CTR experiment
+
+The project includes `scripts/train_criteo.py` for an experiment with a locally supplied, labeled sample. It preserves the source order for an 80/20 split, fits scaling on the training portion only, and saves the fitted scaler with the model. It uses the 13 numerical columns; the 26 categorical fields are not used. Data and generated artifacts are not included in this repository.
+
+```bash
+python scripts/train_criteo.py --data /path/to/criteo_sample.tsv --output criteo-results --epochs 10
+```
+
+The report contains ROC AUC, log loss, and accuracy for the model and a constant-probability baseline. Results describe the supplied sample and split, not a benchmark of the separate dashboard predictor or real-world campaign results.
+
+The dataset is credited to Criteo and was used in the [Display Advertising Challenge](https://www.kaggle.com/competitions/criteo-display-ad-challenge). Criteo also describes a [noncommercial release](https://ailab.criteo.com/kaggle-contest-dataset-now-available-academic-use/). Obtain data separately and check the applicable terms for your source and intended use; no dataset is redistributed here.
 
 Dashboard training and demo state are shared within the running server process. API sessions are kept in memory and are not persistent. This is a prototype, not a production advertising system.
 
@@ -120,4 +132,5 @@ The Python tests cover synthetic data reporting, the training reset, and the ill
 ## Technology
 
 Python, Flask, PyTorch, NumPy, pandas, scikit-learn, Pydantic, and Chart.js.
+
 
