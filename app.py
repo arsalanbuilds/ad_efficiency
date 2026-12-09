@@ -1,4 +1,5 @@
 import os
+import math
 import json as _json
 from flask import Flask, render_template, jsonify, request
 import torch
@@ -83,7 +84,8 @@ if USE_REAL_DATA:
     X_test   = X_tensor[split:]
     y_test   = y_tensor[split:].unsqueeze(1)
     real_click_rate = float(y_raw.mean() * 100)
-    baseline_acc    = round(max(real_click_rate, 100 - real_click_rate), 1)
+    majority_class  = float(y_train.mean()) >= 0.5
+    baseline_acc    = round(float(((y_test >= 0.5) == majority_class).float().mean()) * 100, 1)
     print(f"Real data loaded! Rows: {len(df):,} | Click rate: {real_click_rate:.1f}%")
 else:
     np.random.seed(42)
@@ -99,8 +101,9 @@ else:
     y_train  = y_tensor[:split].unsqueeze(1)
     X_test   = X_tensor[split:]
     y_test   = y_tensor[split:].unsqueeze(1)
-    real_click_rate = 22.7
-    baseline_acc    = 77.3
+    real_click_rate = float(y_raw.mean() * 100)
+    majority_class  = float(y_train.mean()) >= 0.5
+    baseline_acc    = round(float(((y_test >= 0.5) == majority_class).float().mean()) * 100, 1)
     print("Synthetic data ready!")
 
 model = CriteoAdBrain()
@@ -140,7 +143,7 @@ envs         = {}
 # ============================================
 @app.route("/")
 def index():
-    return render_template("index.html")
+    return render_template("index.html", data_source="Criteo sample" if USE_REAL_DATA else "Synthetic data")
 
 @app.route("/train_step", methods=["POST"])
 def train_step():
@@ -154,7 +157,7 @@ def train_step():
         fresh_optimizer.zero_grad()
         loss.backward()
         fresh_optimizer.step()
-        state["epoch"]  += BATCH
+        state["epoch"]  += len(X_batch)
         state["losses"].append(round(loss.item(), 4))
 
     fresh_model.eval()
@@ -238,14 +241,16 @@ def ab_step():
 
         old_pick    = 0
         old_correct = 1 if old_pick == round(true_y) else 0
-        old_rev     = np.random.uniform(8, 15) if old_correct else np.random.uniform(1, 5)
+        correct_rev = np.random.uniform(8, 15)
+        incorrect_rev = np.random.uniform(1, 5)
+        old_rev = correct_rev if old_correct else incorrect_rev
 
         model.eval()
         with torch.no_grad():
             prob     = model(x).item()
             ai_pick  = 1 if prob > 0.5 else 0
         ai_correct = 1 if ai_pick == round(true_y) else 0
-        ai_rev     = np.random.uniform(12, 22) if ai_correct else np.random.uniform(2, 7)
+        ai_rev = correct_rev if ai_correct else incorrect_rev
 
         ab_state["old_correct"] += old_correct
         ab_state["ai_correct"]  += ai_correct
@@ -326,9 +331,15 @@ def segment_reset():
 @app.route("/roi", methods=["POST"])
 def roi():
     data     = request.get_json(force=True, silent=True) or {}
-    users    = int(data["users"])
-    budget   = float(data["budget"])
-    ai_acc   = state["accuracy"] / 100 if state["accuracy"] > 0 else 0.77
+    try:
+        users = int(data.get("users", 0))
+        budget = float(data.get("budget", 0))
+        order_value = float(data.get("order_value", 12.5))
+        if users <= 0 or not math.isfinite(budget) or budget < 0 or not math.isfinite(order_value) or order_value < 0:
+            raise ValueError
+    except (TypeError, ValueError, OverflowError):
+        return jsonify({"error": "Enter a positive user count and non-negative finite budget and order value."}), 400
+    ai_acc   = state["accuracy"] / 100 if state["accuracy"] > 0 else baseline_acc / 100
     base_acc = baseline_acc / 100
 
     old_conv   = users * base_acc
@@ -336,7 +347,7 @@ def roi():
     extra_conv = ai_conv - old_conv
     cost_per   = budget / users if users > 0 else 0
     saved      = users * (1 - base_acc) * cost_per - users * (1 - ai_acc) * cost_per
-    gained     = extra_conv * 12.5
+    gained     = extra_conv * order_value
     total      = saved + gained
 
     return jsonify({
@@ -347,7 +358,7 @@ def roi():
         "revenue_gained":  round(gained, 2),
         "total_impact":    round(total, 2),
         "roi_pct":         round((gained / budget) * 100, 1) if budget > 0 else 0,
-        "real_data_note":  f"Based on {state['total_impressions']:,} real Criteo impressions",
+        "real_data_note":  f"Illustrative estimate using {state['total_impressions']:,} {'Criteo sample' if USE_REAL_DATA else 'synthetic'} records. Classification accuracy is used as a conversion proxy; this is not measured ROI.",
     })
 
 @app.route("/journey_step", methods=["POST"])

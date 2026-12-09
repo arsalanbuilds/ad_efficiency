@@ -11,228 +11,103 @@ tags:
   - reinforcement-learning
   - advertising
   - pytorch
-  - meta
 ---
 
 # Ad Auction Efficiency Environment
 
-A real-world OpenEnv-compatible environment for training and evaluating
-AI agents on ad auction optimization tasks. Built with PyTorch for the
-Meta x Scaler OpenEnv Hackathon 2026.
+An experimental ad-auction simulator and dashboard for exploring ad selection, bidding, and click prediction. The project includes a Flask API for running short agent episodes and a visual dashboard for training and inspecting model behavior.
 
-## What Problem Does This Solve?
+**[Open the live demo](https://11arsalan-ad-auction-env.hf.space/)** · The hosted Space may take a little time to wake up.
 
-Every time someone visits Instagram or Facebook, there is an invisible
-auction happening in milliseconds. Advertisers compete to show their ad.
-The old system shows the highest bidding ad to everyone — wasting up to
-60% of ad budgets by showing the wrong ad to the wrong person.
+## What you can explore
 
-This environment simulates that auction system. An AI agent must learn
-to show the right ad to the right user — not just the highest bidder —
-to maximize click-through rate and revenue efficiency.
+- Run ten-step simulated ad-auction episodes at three difficulty levels.
+- Inspect an observation, select an ad and bid, then receive a reward and an episode score.
+- Train a fresh classifier in the dashboard and compare its accuracy with a majority-class baseline.
+- Explore an illustrative A/B comparison, audience visualization, what-if calculator, and user journey.
 
-The environment is trained and tested on the Criteo industry benchmark
-dataset — the same dataset used to evaluate production ad systems at
-companies like Meta, Google, and Amazon.
+## Data and interpretation
 
-## Environment Overview
+By default, when no Criteo sample file is present, the dashboard creates a synthetic dataset. `/health` reports the active source. The API auction environment separately generates its own synthetic users and simulated clicks; it does not use the Criteo dataset to generate its episodes.
 
-The agent observes a user's profile and must decide which ad to show
-them and how much to bid for the impression. The environment simulates
-whether the user clicks, rewards the agent based on correctness and
-efficiency, and updates the state for the next step.
+The dashboard training model is separate from the checkpoint used by the predictor, A/B comparison, and audience demos. Training does not update that predictor. Financial outputs and the what-if calculator are illustrative simulations, not measured advertising performance or actual ROI. The calculator uses classification accuracy as a conversion proxy; this is a simplifying assumption, not a valid estimate of real campaign conversions. No external benchmark results are claimed here.
 
-This models a real task that humans and automated systems do billions
-of times per day at Meta.
+The optional `criteo_sample.tsv` should have the expected Criteo format: a label, 13 numeric fields, and 26 categorical fields separated by tabs. The dashboard reads up to 50,000 rows. Dataset acquisition and provenance, and a reproducible checkpoint/scaler training pipeline, are not included. The included checkpoint and input mapping should therefore be treated as an experimental demonstration rather than a validated production model.
 
-## Observation Space
+Dashboard training and demo state are shared within the running server process. API sessions are kept in memory and are not persistent. This is a prototype, not a production advertising system.
 
-Each observation contains:
+## API quick start
 
-| Field | Type | Range | Description |
-|-------|------|-------|-------------|
-| user_age | float | 0.0 - 1.0 | Normalized user age |
-| user_tech_interest | float | 0.0 - 1.0 | Interest in technology products |
-| user_shopping_interest | float | 0.0 - 1.0 | Interest in shopping |
-| available_ads | list | — | Available ad types to choose from |
-| current_budget | float | 0 - 100 | Remaining ad budget |
-| impressions_shown | int | 0+ | Number of ads shown so far |
-| current_ctr | float | 0.0 - 1.0 | Current click through rate |
-| step_number | int | 0+ | Current step in episode |
-| context | string | — | Natural language user description |
-
-## Action Space
-
-Each action contains:
-
-| Field | Type | Description |
-|-------|------|-------------|
-| selected_ad | string | One of: tech_ad, shopping_ad, general_ad |
-| bid_amount | float | How much to bid (0 to 100) |
-| reasoning | string | Optional explanation of decision |
-
-## Reward Function
-
-The reward signal is composite and provided at every step (not just end of episode):
-
-- Click reward (+2.0 if clicked, -0.1 if not)
-- Efficiency reward (+1.0 if correct ad was chosen)
-- Budget penalty (-0.5 if bid over 20)
-- CTR improvement signal (encourages learning over time)
-
-Total reward range: -1.0 to 2.0 per step.
-
-## Tasks
-
-### Easy — Tech User Ad Matching
-Show ads to users who strongly prefer technology products.
-The agent must consistently identify tech-loving users and show
-them the tech ad to maximize clicks.
-- Max steps: 10
-- Baseline score: 0.85
-- Success threshold: 0.7
-
-### Medium — Mixed Audience Optimization
-Handle users with mixed interests. The agent must balance ad
-relevance with budget efficiency, choosing the right ad while
-managing spend carefully.
-- Max steps: 10
-- Baseline score: 0.55
-- Success threshold: 0.5
-
-### Hard — Dynamic Budget Constrained Targeting
-Optimize across diverse users with unpredictable preferences.
-Agent must maximize CTR AND revenue while staying within budget
-constraints. Genuinely challenges frontier models.
-- Max steps: 10
-- Baseline score: 0.65
-- Success threshold: 0.4
-
-## Baseline Scores
-
-Scores achieved by the heuristic baseline agent (always picks
-the best matching ad based on user profile):
-
-| Task | Score | CTR | Clicks |
-|------|-------|-----|--------|
-| Easy | 1.0 | 80% | 8/10 |
-| Medium | 0.7 | 40% | 4/10 |
-| Hard | 0.8 | 90% | 9/10 |
-
-## API Endpoints
-
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| /health | GET | Health check and status |
-| /reset | POST | Start a new episode |
-| /step | POST | Take an action |
-| /state | GET | Get current environment state |
-| /tasks | GET | List all available tasks |
-| /grade | POST | Get final episode score |
-
-## Quick Start
 ```python
 import requests
 
-BASE = "https://11arsalan-ad-auction-env.hf.space"
+base = "https://11arsalan-ad-auction-env.hf.space"
+session = "example-session"
 
-# Check health
-health = requests.get(f"{BASE}/health").json()
-print(health)
+health = requests.get(f"{base}/health", timeout=30).json()
+print("Data source:", health["data_source"])
 
-# Start a new episode
-obs = requests.post(f"{BASE}/reset", json={
-    "task": "easy",
-    "session_id": "my_session"
-}).json()
+response = requests.post(
+    f"{base}/reset", json={"task": "easy", "session_id": session}, timeout=30
+)
+response.raise_for_status()
+observation = response.json()["observation"]
 
-print("User context:", obs["observation"]["context"])
+done = False
+while not done:
+    ad = "tech_ad" if observation["user_tech_interest"] > 0.6 else "general_ad"
+    response = requests.post(
+        f"{base}/step",
+        json={"session_id": session, "selected_ad": ad, "bid_amount": 10.0},
+        timeout=30,
+    )
+    response.raise_for_status()
+    result = response.json()
+    observation, done = result["observation"], result["done"]
 
-# Take an action
-result = requests.post(f"{BASE}/step", json={
-    "session_id": "my_session",
-    "selected_ad": "tech_ad",
-    "bid_amount": 10.0,
-    "reasoning": "User has high tech interest score"
-}).json()
-
-print("Reward:", result["reward"]["value"])
-print("Clicked:", result["info"]["clicked"])
-print("Done:", result["done"])
-
-# Get final score
-score = requests.post(f"{BASE}/grade", json={
-    "session_id": "my_session"
-}).json()
-
-print("Final score:", score["score"])
+response = requests.post(f"{base}/grade", json={"session_id": session}, timeout=30)
+response.raise_for_status()
+print(response.json())
 ```
 
-## Example Agent Loop
-```python
-import requests
+| Endpoint | Method | Purpose |
+| --- | --- | --- |
+| `/health` | GET | Service status and active dashboard data source |
+| `/tasks` | GET | Available episode tasks |
+| `/reset` | POST | Start an API episode for a session ID |
+| `/step` | POST | Submit an ad selection and bid |
+| `/state` | GET | Inspect a session using the `session_id` query parameter |
+| `/grade` | POST | Score an episode |
+| `/dashboard_reset` | POST | Reset dashboard training state and model |
 
-BASE = "https://11arsalan-ad-auction-env.hf.space"
+## Run locally
 
-def simple_agent(obs):
-    tech     = obs["user_tech_interest"]
-    shopping = obs["user_shopping_interest"]
-    if tech > 0.6:
-        return {"selected_ad": "tech_ad",     "bid_amount": 10.0}
-    elif shopping > 0.6:
-        return {"selected_ad": "shopping_ad", "bid_amount": 10.0}
-    else:
-        return {"selected_ad": "general_ad",  "bid_amount": 10.0}
+Requires Python 3.11 or newer. From the repository root:
 
-for task in ["easy", "medium", "hard"]:
-    session = f"test_{task}"
-    result  = requests.post(f"{BASE}/reset",
-                json={"task": task, "session_id": session}).json()
-    obs     = result["observation"]
-    done    = False
-
-    while not done:
-        action          = simple_agent(obs)
-        action["session_id"] = session
-        result          = requests.post(f"{BASE}/step", json=action).json()
-        obs             = result["observation"]
-        done            = result["done"]
-
-    score = requests.post(f"{BASE}/grade",
-                json={"session_id": session}).json()
-    print(f"Task {task}: score = {score['score']}")
-```
-
-## Setup and Installation
 ```bash
-git clone https://huggingface.co/spaces/11Arsalan/ad-auction-env
-cd ad-auction-env
+git clone https://github.com/arsalanbuilds/ad_efficiency.git
+cd ad_efficiency
+python -m venv .venv
+# Activate .venv using the command for your shell
 pip install -r requirements.txt
 python app.py
 ```
 
-Or with Docker:
+Open [http://localhost:7860](http://localhost:7860). You can also build and run the included Dockerfile:
+
 ```bash
 docker build -t ad-auction-env .
 docker run -p 7860:7860 ad-auction-env
 ```
 
-## Tech Stack
+## Tests
 
-- PyTorch 2.2 — neural network for click probability prediction
-- Flask — REST API server
-- Criteo Dataset — 100,000 real ad impressions for training
-- Docker — containerized deployment on Hugging Face Spaces
-- Pydantic — typed observation and action models
-- scikit-learn — data preprocessing and normalization
+```bash
+python -m unittest discover -s tests -v
+```
 
-## Real World Relevance
+The Python tests cover synthetic data reporting, the training reset, and the illustrative calculator. With Node.js installed, run `node tests/test_training_ui.cjs` to check the browser-side reset behavior.
 
-This environment models the core business problem at Meta. Ad efficiency
-is how Meta generates 97% of its revenue. Even a 1% improvement in
-click-through rate at Meta's scale of 3 billion users translates to
-hundreds of millions of dollars in additional revenue.
+## Technology
 
-The environment uses the Criteo industry benchmark dataset — the same
-dataset used by researchers at Google, Meta, and Amazon to evaluate
-their production ad targeting systems.
+Python, Flask, PyTorch, NumPy, pandas, scikit-learn, Pydantic, and Chart.js.
