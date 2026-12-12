@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const html = fs.readFileSync('templates/index.html', 'utf8');
+const html = fs.readFileSync('templates/experiments.html', 'utf8');
 const start = html.indexOf('let training=false,frameCount=0,trainingGeneration=0,trainingRequest=null;');
 const end = html.indexOf('let abRunning=false,abFrame=0;', start);
 assert(start >= 0 && end > start);

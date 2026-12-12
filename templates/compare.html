@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Compare strategies · Ad Efficiency</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/story.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/compare.css') }}">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to comparison</a>
+<header class="site-header">
+  <a class="brand" href="/" aria-label="Ad Efficiency home"><span class="brand-bars" aria-hidden="true"><i></i><i></i><i></i></span>Ad Efficiency</a>
+  <nav aria-label="Main navigation">
+    <a href="/">Overview</a>
+    <a class="active" href="{{ url_for('compare') }}" aria-current="page">Compare</a>
+    <a href="/experiments">Experiments</a>
+  </nav>
+  <span class="simulation-badge">Simulation</span>
+</header>
+<main id="main" class="compare-page">
+  <h1>Compare ad strategies<span>.</span></h1>
+  <p class="lead">See how interest matching, random selection and your choices perform over {{ runs }} runs with the same three fictional visitors.</p>
+
+  <form class="compare-form" method="post" action="{{ url_for('compare') }}#comparison-results" aria-labelledby="choices-heading">
+    <h2 id="choices-heading">Choose an ad for each visitor</h2>
+    <p>Each visitor sees your chosen ad {{ impressions }} times per run. Every strategy gets {{ budget }} simulation units per visitor and spends {{ bid }} per impression.</p>
+    {% if invalid %}
+      <p id="choice-error" class="compare-error" role="alert">Choose a valid ad for each visitor, then run the comparison again.</p>
+    {% endif %}
+    <div class="comparison-grid">
+      {% for key, profile in profiles.items() %}
+        <section class="comparison-card" aria-labelledby="profile-{{ key }}">
+          <h3 id="profile-{{ key }}">{{ profile.label }}</h3>
+          <dl id="interests-{{ key }}" class="comparison-interests">
+            <div><dt>Technology interest</dt><dd>{{ '%.0f'|format(profile.tech * 100) }}%</dd></div>
+            <div><dt>Shopping interest</dt><dd>{{ '%.0f'|format(profile.shopping * 100) }}%</dd></div>
+          </dl>
+          <label id="choice-label-{{ key }}" for="choice-{{ key }}">Your ad</label>
+          <select id="choice-{{ key }}" name="{{ key }}" required
+              aria-labelledby="profile-{{ key }} choice-label-{{ key }}"
+              aria-describedby="interests-{{ key }}{% if key in invalid %} choice-error{% endif %}"
+              {% if key in invalid %}aria-invalid="true"{% endif %}>
+            <option value="" disabled {% if key not in choices %}selected{% endif %}>Select an ad</option>
+            {% for value, label in ads.items() %}
+              <option value="{{ value }}" {% if choices.get(key) == value %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </section>
+      {% endfor %}
+    </div>
+    <button class="primary-button" type="submit">Run comparison</button>
+  </form>
+
+  {% if results %}
+  <section id="comparison-results" class="compare-results" aria-labelledby="results-heading" tabindex="-1">
+    <h2 id="results-heading">Click rates across {{ runs }} runs</h2>
+    <p>Each run shows {{ impressions * profiles|length }} ads per strategy across all three visitors. The range shows the lowest and highest click rates observed. The dot marks the mean.</p>
+    <div class="comparison-grid">
+      {% for key, title, description in [
+        ('match', 'Interest matching', 'Uses the fixed interest rule to choose one ad per visitor.'),
+        ('random', 'Random selection', 'Gives each of the three ads an equal chance on every impression.'),
+        ('custom', 'Your choices', 'Shows the ad you picked for each visitor.')
+      ] %}
+        {% set result = results[key] %}
+        <section class="comparison-card comparison-result" aria-labelledby="result-{{ key }}">
+          <h3 id="result-{{ key }}">{{ title }}</h3>
+          <p>{{ description }}</p>
+          <dl>
+            <div><dt>Mean click rate</dt><dd class="comparison-mean">{{ '%.1f'|format(result.mean) }}%</dd></div>
+            <div><dt>Observed range</dt><dd>{{ '%.1f'|format(result.low) }}% – {{ '%.1f'|format(result.high) }}%</dd></div>
+          </dl>
+          <div class="comparison-track" aria-hidden="true" style="--low: {{ result.low }}%; --high: {{ result.high }}%; --mean: {{ result.mean }}%">
+            <span></span><i></i>
+          </div>
+          <div class="comparison-scale" aria-hidden="true"><span>0%</span><span>100%</span></div>
+        </section>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  <details class="compare-method">
+    <summary>How the runs are paired</summary>
+    <p>For each impression, all three strategies use the same visitor and the same random draws for the chance adjustment and the click outcome. The selected ad can change the click chance. The random strategy draws its ads separately. Repeating a comparison with the same choices reproduces the results.</p>
+  </details>
+  <footer class="site-footer"><p>Illustrative results from a synthetic simulation.</p><a href="/">Back to the decision story</a></footer>
+</main>
+</body>
+</html>
