@@ -1,0 +1,20 @@
+# Exclude the checkout by default. Admit only the files needed at runtime.
+# Docker reads the Dockerfile and this ignore file separately.
+**
+!requirements-space.txt
+!app.py
+!environment.py
+!comparison.py
+!templates/index.html
+!templates/compare.html
+!templates/experiments.html
+!static/css/story.css
+!static/css/compare.css
+!static/images/decision-world.png
+!static/js/session.mjs
+!static/js/story.js
+!static/js/world.js
+!static/js/world-state.mjs
+!static/js/scene-batch.mjs
+!static/vendor/three/LICENSE.txt
+!static/vendor/three/three.module.min.js

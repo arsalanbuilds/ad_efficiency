@@ -49,12 +49,13 @@ AD_DESCRIPTIONS = {
 }
 
 class AdAuctionEnvironment:
-    def __init__(self, task_level: str = "easy", max_steps: int = 10):
+    def __init__(self, task_level: str = "easy", max_steps: int = 10, *, rng=None, profile=None):
         self.task_level  = task_level
         self.max_steps   = max_steps
-        self.reset()
+        self.rng = random if rng is None else rng
+        self.reset(profile=profile)
 
-    def reset(self) -> Observation:
+    def reset(self, *, profile=None) -> Observation:
         self.step_number       = 0
         self.total_reward      = 0.0
         self.budget            = 100.0
@@ -63,22 +64,22 @@ class AdAuctionEnvironment:
         self.history           = []
         self.done              = False
 
-        self.user = self._generate_user()
+        self.user = self._generate_user() if profile is None else profile.copy()
         return self._get_observation()
 
     def _generate_user(self) -> Dict:
         if self.task_level == "easy":
-            tech     = random.uniform(0.7, 1.0)
-            shopping = random.uniform(0.0, 0.3)
-            age      = random.uniform(0.2, 0.4)
+            tech     = self.rng.uniform(0.7, 1.0)
+            shopping = self.rng.uniform(0.0, 0.3)
+            age      = self.rng.uniform(0.2, 0.4)
         elif self.task_level == "medium":
-            tech     = random.uniform(0.3, 0.7)
-            shopping = random.uniform(0.3, 0.7)
-            age      = random.uniform(0.3, 0.7)
+            tech     = self.rng.uniform(0.3, 0.7)
+            shopping = self.rng.uniform(0.3, 0.7)
+            age      = self.rng.uniform(0.3, 0.7)
         else:
-            tech     = random.uniform(0.0, 1.0)
-            shopping = random.uniform(0.0, 1.0)
-            age      = random.uniform(0.0, 1.0)
+            tech     = self.rng.uniform(0.0, 1.0)
+            shopping = self.rng.uniform(0.0, 1.0)
+            age      = self.rng.uniform(0.0, 1.0)
 
         return {
             "age":      round(age, 2),
@@ -119,7 +120,7 @@ class AdAuctionEnvironment:
         else:
             base_prob = 0.3 + (1 - abs(tech - shopping)) * 0.2
 
-        noise = random.uniform(-0.05, 0.05)
+        noise = self.rng.uniform(-0.05, 0.05)
         return max(0.0, min(1.0, base_prob + noise))
 
     def step(self, action: Action):
@@ -130,7 +131,7 @@ class AdAuctionEnvironment:
         bid_amount   = max(0.0, min(action.bid_amount, self.budget))
 
         click_prob   = self._calculate_click_probability(selected_ad)
-        clicked      = random.random() < click_prob
+        clicked      = self.rng.random() < click_prob
 
         if clicked:
             self.clicks += 1

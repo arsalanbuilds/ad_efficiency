@@ -7,3 +7,24 @@ criteo_sample.tsv
 criteo-results/
 model_bundle.pt
 
+
+# Local data, models, runtime and verification evidence
+*.pth
+*.pt
+*.pkl
+*.joblib
+*.tsv
+dac/
+data/
+local-artifacts/
+verification/
+*.log
+*.csv
+*.parquet
+*.npz
+*.npy
+*.safetensors
+*.onnx
+*.ckpt
+train.txt
+test.txt

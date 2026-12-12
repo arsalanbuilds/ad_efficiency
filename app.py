@@ -1,5 +1,6 @@
 import os
 import math
+import threading
 import json as _json
 from flask import Flask, render_template, jsonify, request
 import torch
@@ -8,7 +9,8 @@ import torch.nn.functional as F
 import numpy as np
 from sklearn.preprocessing import StandardScaler
 import pandas as pd
-from environment import AdAuctionEnvironment, Action, GRADERS
+from environment import AdAuctionEnvironment, Action, GRADERS, AD_TYPES
+from comparison import AD_LABELS, BID, BUDGET, IMPRESSIONS, PROFILES, RUNS, compare_strategies
 
 app = Flask(__name__)
 
@@ -47,10 +49,10 @@ class CriteoAdBrain(nn.Module):
 # ============================================
 # LOAD DATA — real local, HF sample, or synthetic
 # ============================================
-CRITEO_PATH  = r'C:\Users\arsal\OneDrive\Desktop\ad_efficiency\dac\train.txt'
+CRITEO_PATH  = os.environ.get('CRITEO_DATA_PATH')
 HF_DATA_PATH = 'criteo_sample.tsv'
 
-if os.path.exists(CRITEO_PATH):
+if CRITEO_PATH and os.path.exists(CRITEO_PATH):
     ACTUAL_PATH   = CRITEO_PATH
     USE_REAL_DATA = True
     print("Using local Criteo data...")
@@ -60,7 +62,7 @@ elif os.path.exists(HF_DATA_PATH):
     print("Using Hugging Face Criteo sample...")
 else:
     USE_REAL_DATA = False
-    print("No Criteo data found — using synthetic data...")
+    print("No Criteo data found - using synthetic data...")
 
 if USE_REAL_DATA:
     num_cols = [f'n{i}' for i in range(13)]
@@ -114,7 +116,7 @@ if os.path.exists('criteo_model.pth'):
         'criteo_model.pth', map_location='cpu', weights_only=True))
     print("Criteo model loaded!")
 else:
-    print("No saved model — using random weights")
+    print("No saved model - using random weights")
 model.eval()
 
 fresh_model     = CriteoAdBrain()
@@ -139,6 +141,7 @@ ab_state = {
 
 segment_data = {"users": [], "labels": [], "click_probs": []}
 envs         = {}
+env_lock = threading.RLock()
 
 # ============================================
 # DASHBOARD ROUTES
@@ -146,6 +149,33 @@ envs         = {}
 @app.route("/")
 def index():
     return render_template("index.html", data_source="Criteo sample" if USE_REAL_DATA else "Synthetic data")
+
+@app.route("/compare", methods=["GET", "POST"])
+def compare():
+    choices = {}
+    invalid = set()
+    results = None
+    if request.method == "POST":
+        for profile in PROFILES:
+            values = request.form.getlist(profile)
+            if len(values) == 1 and values[0] in AD_TYPES:
+                choices[profile] = values[0]
+            else:
+                invalid.add(profile)
+        if not invalid:
+            results = compare_strategies(choices)
+    return render_template(
+        "compare.html", profiles=PROFILES, ads=AD_LABELS, choices=choices,
+        invalid=invalid, results=results, runs=RUNS, budget=BUDGET, bid=BID,
+        impressions=IMPRESSIONS,
+    ), 400 if invalid else 200
+
+
+@app.route("/experiments")
+def experiments():
+    return render_template("experiments.html",
+                           data_source="Criteo sample" if USE_REAL_DATA else "Synthetic data",
+                           predictor_source="Local checkpoint (illustrative, original scaler unavailable)" if os.path.exists('criteo_model.pth') else "Random weights (no local checkpoint)")
 
 @app.route("/train_step", methods=["POST"])
 def train_step():
@@ -199,13 +229,13 @@ def predict():
         click_prob = model(tensor).item()
 
     if tech > 0.6:
-        winner, ad = 0, "Tech Ad 💻"
+        winner, ad = 0, "Tech Ad"
         reason = f"High tech interest detected. Predicted click probability: {click_prob*100:.1f}%"
     elif shopping > 0.6:
-        winner, ad = 2, "Shopping Ad 🛍️"
+        winner, ad = 2, "Shopping Ad"
         reason = f"Strong shopping signals detected. Predicted click probability: {click_prob*100:.1f}%"
     else:
-        winner, ad = 1, "General Ad 📢"
+        winner, ad = 1, "General Ad"
         reason = f"Balanced user profile. Predicted click probability: {click_prob*100:.1f}%"
 
     no_click = 1 - click_prob
@@ -430,11 +460,25 @@ def health():
 
 @app.route("/reset", methods=["POST"])
 def env_reset():
-    data       = request.get_json(force=True, silent=True) or {}
+    data = request.get_json(force=True, silent=True)
+    if data is None:
+        data = {}
+    if not isinstance(data, dict):
+        return jsonify({"error": "Expected a JSON object."}), 400
     task       = data.get("task", "easy")
     session_id = data.get("session_id", "default")
-    env        = AdAuctionEnvironment(task_level=task)
-    obs        = env.reset()
+    if not isinstance(task, str) or task not in GRADERS:
+        return jsonify({"error": "Choose easy, medium or hard."}), 400
+    if not isinstance(session_id, str) or not 1 <= len(session_id) <= 100:
+        return jsonify({"error": "Provide a session ID of 1 to 100 characters."}), 400
+    with env_lock:
+        return reset_session(task, session_id)
+
+
+def reset_session(task, session_id):
+    env = AdAuctionEnvironment(task_level=task)
+    obs = env._get_observation()
+    env.request_results = {}
     envs[session_id] = env
     return jsonify({
         "observation": obs.model_dump(),
@@ -443,29 +487,64 @@ def env_reset():
 
 @app.route("/step", methods=["POST"])
 def env_step():
-    data       = request.get_json(force=True, silent=True) or {}
+    data = request.get_json(force=True, silent=True)
+    if data is None:
+        data = {}
+    if not isinstance(data, dict):
+        return jsonify({"error": "Expected a JSON object."}), 400
     session_id = data.get("session_id", "default")
+    if not isinstance(session_id, str) or not 1 <= len(session_id) <= 100:
+        return jsonify({"error": "Provide a valid session ID."}), 400
+    with env_lock:
+        return step_session(data, session_id)
+
+
+def step_session(data, session_id):
     env        = envs.get(session_id)
 
     if not env:
         return jsonify({"error": "No active session. Call /reset first."}), 400
 
+    request_id = data.get("request_id")
+    if request_id is not None and (not isinstance(request_id, str) or not 1 <= len(request_id) <= 100):
+        return jsonify({"error": "Provide a valid decision request ID."}), 400
     try:
+        bid = float(data.get("bid_amount", 10.0))
+        if not math.isfinite(bid) or bid < 0:
+            raise ValueError("Bid must be a finite non-negative number.")
+        if data.get("selected_ad", "general_ad") not in AD_TYPES:
+            raise ValueError("Choose a tech, shopping or general ad.")
         action = Action(
             selected_ad = data.get("selected_ad", "general_ad"),
-            bid_amount  = float(data.get("bid_amount", 10.0)),
+            bid_amount  = bid,
             reasoning   = data.get("reasoning", ""),
         )
     except Exception as e:
         return jsonify({"error": str(e)}), 400
 
+    fingerprint = (action.selected_ad, action.bid_amount, action.reasoning, data.get("expected_step_number"))
+    cached = env.request_results.get(request_id) if request_id else None
+    if cached:
+        if cached[0] != fingerprint:
+            return jsonify({"error": "This decision ID was already used with different inputs."}), 409
+        return jsonify(cached[1])
+    if env.done:
+        return jsonify({"error": "This episode is complete. Start a new episode."}), 409
+    expected = data.get("expected_step_number")
+    if expected is not None and (type(expected) is not int or expected != env.step_number):
+        return jsonify({"error": "The episode has advanced since this decision was prepared."}), 409
+    if bid > env.budget:
+        return jsonify({"error": "The bid exceeds the remaining simulation budget."}), 400
     obs, reward, done, info = env.step(action)
-    return jsonify({
+    payload = {
         "observation": obs.model_dump(),
         "reward":      reward.model_dump(),
         "done":        done,
         "info":        info,
-    })
+    }
+    if request_id:
+        env.request_results[request_id] = (fingerprint, payload)
+    return jsonify(payload)
 
 @app.route("/state", methods=["GET"])
 def env_state():

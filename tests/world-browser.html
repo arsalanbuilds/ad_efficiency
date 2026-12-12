@@ -1,0 +1,71 @@
+<!doctype html><meta charset="utf-8"><title>Local 3D verification</title>
+<style>body{font:16px system-ui;background:#fbf6f0;color:#172333;margin:24px}.world{position:relative;width:850px;height:480px;max-width:100%}#world-canvas{position:absolute;inset:0}canvas{width:100%;height:100%}button{padding:12px}pre{white-space:pre-wrap}</style>
+<h1>Local 3D verification</h1><p>Isolated renderer checks. No simulation requests, data or models.</p>
+<div class="world"><div id="world-canvas"></div></div><p id="world-status"></p>
+<div id="world-controls"><button id="world-left">Left</button><button id="world-reset">Reset</button><button id="world-right">Right</button><button id="world-follow">Follow steps</button><button id="world-motion">Pause motion</button></div>
+<pre id="report" role="status">Running…</pre><pre id="measurements"></pre>
+<script type="module">
+import { createWorld } from '/static/js/world.js';
+const report = document.querySelector('#report'), results = [];
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+function check(name, condition) { results.push({ name, pass: Boolean(condition) }); report.textContent = JSON.stringify(results, null, 2); if (!condition) throw Error(name); }
+// Emulate only the motion media query; all rendering uses real WebGL.
+const nativeMatch = window.matchMedia.bind(window), preference = new EventTarget(); preference.matches = false;
+window.matchMedia = query => query === '(prefers-reduced-motion: reduce)' ? preference : nativeMatch(query);
+let draws = 0, gl;
+const getContext = HTMLCanvasElement.prototype.getContext;
+HTMLCanvasElement.prototype.getContext = function(type, ...args) {
+  const context = getContext.call(this, type, ...args);
+  if (type === 'webgl2' && context && !gl) {
+    gl = context; const clear = gl.clear.bind(gl);
+    gl.clear = (...args) => { draws++; return clear(...args); };
+  }
+  return context;
+};
+try {
+  let lost = false;
+  const world = createWorld(document.querySelector('#world-canvas'), { onSelect() {}, onFailure() { lost = true; document.querySelector('.world').classList.remove('has-3d'); document.querySelector('#world-controls').hidden = true; } });
+  await wait(700); let before = draws; await wait(400);
+  check('Real WebGL renders continuously with motion enabled', draws > before);
+  const measurements = { desktop: world.diagnostics() };
+  check('Fixed geometry is batched into fewer render objects', measurements.desktop.after < measurements.desktop.before * .8);
+  document.querySelector('#world-motion').click(); await wait(200); before = draws; await wait(400);
+  check('Pause stops rendering and exposes resume control', draws === before && document.querySelector('#world-motion').textContent === 'Resume motion');
+  document.querySelector('#world-right').click();
+  check('Camera buttons can render a new view while paused', draws > before);
+  check('Manual camera control disables automatic following', !world.diagnostics().following);
+  const manualYaw = world.diagnostics().camera.yaw;
+  world.setState({ stage: 2 });
+  check('Changing steps preserves the manually chosen view', world.diagnostics().camera.yaw === manualYaw);
+  document.querySelector('#world-follow').click();
+  world.setState({ stage: 4 });
+  check('Follow steps reframes the result while paused', world.diagnostics().following && world.diagnostics().camera.x > 0);
+  document.querySelector('#world-motion').click(); await wait(200); before = draws; await wait(400);
+  check('Resume restarts animation', draws > before);
+  preference.matches = true; preference.dispatchEvent(new Event('change')); await wait(200); before = draws; await wait(400);
+  check('Reduced motion stops the real renderer and disables the motion toggle', draws === before && document.querySelector('#world-motion').disabled);
+  world.setState({ stage: 4, selectedAd: 'shopping_ad', result: { info: { clicked: false }, reward: { value: -.1 } }, observation: { current_budget: 87.5, impressions_shown: 1, current_ctr: 0 } });
+  check('New result renders immediately under reduced motion', draws > before);
+  world.setState({ stage: 0 });
+  check('Guided camera settles immediately with reduced motion', world.diagnostics().camera.x < 0);
+  document.querySelector('.world').style.width = '345px';
+  preference.matches = false; preference.dispatchEvent(new Event('change')); await wait(1400);
+  measurements.compact = world.diagnostics();
+  check('Phone sizing selects the compact render profile', measurements.compact.compact);
+  document.querySelector('#measurements').textContent = JSON.stringify(measurements, null, 2);
+  preference.matches = true; preference.dispatchEvent(new Event('change'));
+  const ext = gl.getExtension('WEBGL_lose_context');
+  if (ext) {
+    ext.loseContext(); await wait(400); check('Context loss invokes the graceful fallback callback', lost && !document.querySelector('.world').classList.contains('has-3d'));
+    before = draws; ext.restoreContext(); await wait(800); check('Context restoration reactivates and renders the 3D view', draws > before && document.querySelector('.world').classList.contains('has-3d') && !document.querySelector('#world-controls').hidden);
+  }
+  world.dispose(); before = draws; await wait(400);
+  check('Disposal removes the canvas and stops rendering', !document.querySelector('canvas') && draws === before);
+  HTMLCanvasElement.prototype.getContext = function(type, ...args) { return type === 'webgl2' ? null : getContext.call(this, type, ...args); };
+  let unavailable = false;
+  try { createWorld(document.querySelector('#world-canvas'), { onSelect() {}, onFailure() {} }); } catch { unavailable = true; }
+  check('Unavailable WebGL rejects initialization for the story fallback to handle', unavailable && !document.querySelector('canvas'));
+  HTMLCanvasElement.prototype.getContext = getContext;
+  report.textContent = 'PASS: ' + results.length + ' browser renderer checks\n' + JSON.stringify(results, null, 2);
+} catch (error) { report.textContent += '\nFAIL: ' + error.message; }
+</script>
